@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BTC Pro Terminal - Custom Script & Volume Profile</title>
+    <script src="https://cdn.jsdelivr.net/npm/klinecharts@9.8.12/dist/klinecharts.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        html, body {
+            background-color: #131722;
+            color: #d1d4dc;
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Giao diện chính chuẩn TradingView */
+        #main-app {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            width: 100%;
+        }
+
+        /* Thanh tiêu đề giá */
+        .top-bar {
+            background-color: #131722;
+            border-bottom: 1px solid #2a2e39;
+            padding: 6px 12px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .price-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .symbol-badge {
+            font-weight: 700;
+            font-size: 14px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .dot {
+            width: 8px;
+            height: 8px;
+            background-color: #089981;
+            border-radius: 50%;
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.3; }
+            100% { opacity: 1; }
+        }
+        .live-price { font-size: 18px; font-weight: 700; }
+        .price-up { color: #089981; }
+        .price-down { color: #f23645; }
+        .stats-mini { display: flex; gap: 10px; font-size: 11px; color: #787b86; }
+        .stats-mini b { color: #d1d4dc; }
+
+        /* Thanh công cụ trên biểu đồ */
+        .sub-toolbar {
+            background-color: #131722;
+            border-bottom: 1px solid #2a2e39;
+            padding: 5px 10px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            overflow-x: auto;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .sub-toolbar::-webkit-scrollbar { display: none; }
+        .tf-btn, .ind-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            color: #787b86;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .tf-btn:hover, .ind-btn:hover {
+            background-color: #2a2e39;
+            color: #d1d4dc;
+        }
+        .tf-btn.active {
+            background-color: rgba(41, 98, 255, 0.15);
+            color: #2962ff;
+        }
+        .ind-btn {
+            border-color: #2a2e39;
+            color: #d1d4dc;
+        }
+        .ind-btn.active {
+            background-color: rgba(41, 98, 255, 0.2);
+            border-color: #2962ff;
+            color: #58a6ff;
+        }
+        .ind-btn.special {
+            border-color: #f59e0b;
+            color: #fbbf24;
+        }
+        .ind-btn.special.active {
+            background-color: rgba(245, 158, 11, 0.2);
+        }
+        .divider {
+            width: 1px;
+            height: 16px;
+            background-color: #2a2e39;
+            margin: 0 3px;
+            flex-shrink: 0;
+        }
+
+        /* Khu vực làm việc chính */
+        .workspace {
+            display: flex;
+            flex: 1;
+            min-height: 250px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Thanh công cụ vẽ bên trái chuẩn TradingView */
+        .drawing-sidebar {
+            width: 44px;
+            background-color: #131722;
+            border-right: 1px solid #2a2e39;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 6px 0;
+            gap: 4px;
+            overflow-y: auto;
+            flex-shrink: 0;
+            z-index: 10;
+        }
+        .drawing-sidebar::-webkit-scrollbar { display: none; }
+        .draw-tool {
+            width: 34px;
+            height: 34px;
+            background: transparent;
+            border: none;
+            border-radius: 6px;
+            color: #b2b5be;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .draw-tool:hover, .draw-tool.active {
+            background-color: #2a2e39;
+            color: #2962ff;
+        }
+        .draw-tool svg {
+            width: 18px;
+            height: 18px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 1.7;
+        }
+        .draw-tool.danger:hover { color: #f23645; }
+
+        /* Khung biểu đồ */
+        #chart-wrapper {
+            flex: 1;
+            position: relative;
+            height: 100%;
+            background-color: #131722;
+        }
+        #chart-container {
+            width: 100%;
+            height: 100%;
+        }
+        #chart-status-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(19, 23, 34, 0.95);
+            border: 1px solid #2a2e39;
+            padding: 12px 18px;
+            border-radius: 8px;
+            font-size: 13px;
+            color: #8b949e;
+            text-align: center;
+            z-index: 5;
+        }
+
+        /* Bảng Pine/JS Editor & Cài đặt chỉ báo ở dưới cùng */
+        #editor-drawer {
+            display: none;
+            background-color: #1e222d;
+            border-top: 2px solid #2962ff;
+            height: 45%;
+            min-height: 240px;
+            flex-direction: column;
+            z-index: 20;
+        }
+        .editor-header {
+            background-color: #131722;
+            padding: 6px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #2a2e39;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .editor-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .editor-controls {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .input-mini {
+            background-color: #0d1117;
+            border: 1px solid #30363d;
+            color: #fff;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            outline: none;
+        }
+        select.input-mini {
+            cursor: pointer;
+        }
+        .btn-run {
+            background-color: #2962ff;
+            color: #fff;
+            border: none;
+            padding: 5px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .btn-run:hover { background-color: #1e53e5; }
+        .editor-body {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+        .saved-ind-list {
+            width: 170px;
+            background-color: #131722;
+            border-right: 1px solid #2a2e39;
+            padding: 8px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .saved-ind-item {
+            background-color: #1e222d;
+            border: 1px solid #2a2e39;
+            padding: 6px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+        }
+        .saved-ind-item:hover { border-color: #2962ff; }
+        .code-area {
+            flex: 1;
+            background-color: #0d1117;
+            color: #a5d6ff;
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 12.5px;
+            line-height: 1.5;
+            padding: 10px;
+            border: none;
+            resize: none;
+            outline: none;
+        }
+
+        /* Ngăn kéo ghi chú */
+        #note-drawer {
+            display: none;
+            background-color: #161b22;
+            border-top: 1px solid #30363d;
+            padding: 10px 12px;
+            flex-shrink: 0;
+        }
+        #private-note {
+            width: 100%;
+            background-color: #0d1117;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            color: #e6edf3;
+            padding: 8px;
+            font-size: 13px;
+            resize: none;
+            height: 60px;
+            outline: none;
+        }
+        .toast {
+            position: fixed;
+            bottom: 16px;
+            right: 16px;
+            background-color: #2962ff;
+            color: #fff;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+
+<!-- MÀN HÌNH CHÍNH (MỞ TRỰC TIẾP KHÔNG CẦN KHÓA) -->
+<div id="main-app">
+    <div class="top-bar">
+        <div class="price-group">
+            <div class="symbol-badge">
+                <div class="dot" id="status-dot"></div>
+                <span>BINANCE:BTCUSDT</span>
+            </div>
+            <div class="live-price" id="btc-price">Đang tải...</div>
+            <div id="btc-change" style="font-size: 12px; font-weight: 600;">--%</div>
+            <div class="stats-mini">
+                <span>H: <b id="btc-high">--</b></span>
+                <span>L: <b id="btc-low">--</b></span>
+            </div>
+        </div>
+        <div style="display:flex; gap:6px;">
+            <button class="ind-btn special" onclick="toggleEditor()">⚡ Tạo / Sửa Chỉ Báo</button>
+            <button class="ind-btn" onclick="toggleNote()">📝 Ghi chú</button>
+            <button class="ind-btn" onclick="reloadChartData()">🔄</button>
+        </div>
+    </div>
+
+    <!-- THANH KHUNG THỜI GIAN & CHỈ BÁO KHÔNG GIỚI HẠN -->
+    <div class="sub-toolbar">
+        <button class="tf-btn" onclick="changeTimeframe('1m', this)">1m</button>
+        <button class="tf-btn" onclick="changeTimeframe('5m', this)">5m</button>
+        <button class="tf-btn active" onclick="changeTimeframe('15m', this)">15m</button>
+        <button class="tf-btn" onclick="changeTimeframe('1h', this)">1H</button>
+        <button class="tf-btn" onclick="changeTimeframe('4h', this)">4H</button>
+        <button class="tf-btn" onclick="changeTimeframe('1d', this)">1D</button>
+        
+        <div class="divider"></div>
+        <button class="ind-btn special active" id="btn-VP" onclick="toggleVolumeProfile(this)">📊 Volume Profile (VPVR)</button>
+        <button class="ind-btn active" id="btn-MA" onclick="toggleMainInd('MA', this)">MA</button>
+        <button class="ind-btn" id="btn-EMA" onclick="toggleMainInd('EMA', this)">EMA</button>
+        <button class="ind-btn" id="btn-BOLL" onclick="toggleMainInd('BOLL', this)">BOLL</button>
+        <button class="ind-btn active" id="btn-VOL" onclick="toggleSubInd('VOL', this)">VOL</button>
+        <button class="ind-btn" id="btn-RSI" onclick="toggleSubInd('RSI', this)">RSI</button>
+        <button class="ind-btn" id="btn-MACD" onclick="toggleSubInd('MACD', this)">MACD</button>
+        <button class="ind-btn" id="btn-KDJ" onclick="toggleSubInd('KDJ', this)">KDJ</button>
+    </div>
+
+    <!-- KHU VỰC BIỂU ĐỒ & THANH CÔNG CỤ VẼ TRADINGVIEW -->
+    <div class="workspace">
+        <div class="drawing-sidebar">
+            <!-- Con trỏ -->
+            <button class="draw-tool active" title="Con trỏ" onclick="selectCursor(this)">
+                <svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20"/></svg>
+            </button>
+            <!-- Trend Line -->
+            <button class="draw-tool" title="Đường xu hướng (Trend Line)" onclick="startDraw('segment', this)">
+                <svg viewBox="0 0 24 24"><line x1="4" y1="20" x2="20" y2="4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg>
+            </button>
+            <!-- Ray -->
+            <button class="draw-tool" title="Tia xu hướng (Ray)" onclick="startDraw('rayLine', this)">
+                <svg viewBox="0 0 24 24"><line x1="4" y1="20" x2="21" y2="3"/><circle cx="4" cy="20" r="2"/></svg>
+            </button>
+            <!-- Đường thẳng vô tận -->
+            <button class="draw-tool" title="Đường mở rộng (Extended Line)" onclick="startDraw('straightLine', this)">
+                <svg viewBox="0 0 24 24"><line x1="2" y1="22" x2="22" y2="2"/><circle cx="8" cy="16" r="2"/><circle cx="16" cy="8" r="2"/></svg>
+            </button>
+            <!-- Horizontal Line -->
+            <button class="draw-tool" title="Đường ngang (Horizontal Line)" onclick="startDraw('horizontalStraightLine', this)">
+                <svg viewBox="0 0 24 24"><line x1="2" y1="12" x2="22" y2="12"/><circle cx="12" cy="12" r="2"/></svg>
+            </button>
+            <!-- Horizontal Ray -->
+            <button class="draw-tool" title="Tia ngang (Horizontal Ray)" onclick="startDraw('horizontalRayLine', this)">
+                <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="22" y2="12"/><circle cx="5" cy="12" r="2.2"/></svg>
+            </button>
+            <!-- Vertical Line -->
+            <button class="draw-tool" title="Đường dọc (Vertical Line)" onclick="startDraw('verticalStraightLine', this)">
+                <svg viewBox="0 0 24 24"><line x1="12" y1="2" x2="12" y2="22"/><circle cx="12" cy="12" r="2"/></svg>
+            </button>
+            <!-- Parallel Channel -->
+            <button class="draw-tool" title="Kênh song song (Parallel Channel)" onclick="startDraw('parallelStraightLine', this)">
+                <svg viewBox="0 0 24 24"><line x1="3" y1="15" x2="17" y2="4"/><line x1="7" y1="20" x2="21" y2="9"/></svg>
+            </button>
+            <!-- Fibonacci Retracement -->
+            <button class="draw-tool" title="Fibonacci Thoái lui" onclick="startDraw('fibonacciLine', this)">
+                <svg viewBox="0 0 24 24"><line x1="3" y1="5" x2="21" y2="5"/><line x1="3" y1="10" x2="21" y2="10" stroke-dasharray="2,2"/><line x1="3" y1="15" x2="21" y2="15" stroke-dasharray="2,2"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
+            </button>
+            <!-- Vùng giá / Hộp chữ nhật -->
+            <button class="draw-tool" title="Kênh giá (Price Channel)" onclick="startDraw('priceChannelLine', this)">
+                <svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></svg>
+            </button>
+            <!-- Sóng Elliott 3 bước -->
+            <button class="draw-tool" title="Sóng ABC (3 Waves)" onclick="startDraw('threeWaves', this)">
+                <svg viewBox="0 0 24 24"><polyline points="3 16 9 6 15 16 21 6"/></svg>
+            </button>
+            <!-- Sóng Elliott 5 bước -->
+            <button class="draw-tool" title="Sóng Elliott 5 bước" onclick="startDraw('fiveWaves', this)">
+                <svg viewBox="0 0 24 24"><polyline points="3 17 8 7 12 14 17 4 21 12"/></svg>
+            </button>
+            <!-- Gắn nhãn giá -->
+            <button class="draw-tool" title="Gắn nhãn giá (Price Tag)" onclick="startDraw('simpleTag', this)">
+                <svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+            </button>
+            <div style="width:24px; height:1px; background:#2a2e39; margin:4px 0;"></div>
+            <!-- Nam châm -->
+            <button class="draw-tool" id="btn-magnet" title="Nam châm hút đỉnh/đáy nến" onclick="toggleMagnet(this)">
+                <svg viewBox="0 0 24 24"><path d="M6 15v-5a6 6 0 1 1 12 0v5"/><path d="M6 15h4v4H6zM14 15h4v4h-4z"/></svg>
+            </button>
+            <!-- Xóa tất cả -->
+            <button class="draw-tool danger" title="Xóa toàn bộ nét vẽ" onclick="clearAllDrawings()">
+                <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            </button>
+        </div>
+
+        <div id="chart-wrapper">
+            <div id="chart-status-overlay">Đang tải dữ liệu nến từ Binance...</div>
+            <div id="chart-container"></div>
+        </div>
+    </div>
+
+    <!-- TRÌNH TẠO & SỬA CHỈ BÁO TÙY CHỈNH -->
+    <div id="editor-drawer">
+        <div class="editor-header">
+            <div class="editor-title">
+                <span>⚡ Trình Tạo & Sửa Chỉ Báo</span>
+                <input type="text" id="ind-name-input" class="input-mini" placeholder="Tên chỉ báo (VD: EMA_34_89)" value="EMA_34_89" style="width:140px;">
+                <select id="ind-pane-select" class="input-mini">
+                    <option value="main">Vẽ đè lên nến (Main Chart)</option>
+                    <option value="sub">Khung riêng bên dưới (Sub Pane)</option>
+                </select>
+                <select id="ind-template-select" class="input-mini" onchange="loadTemplate()">
+                    <option value="ema_cross">-- Chọn mẫu có sẵn --</option>
+                    <option value="ema_cross">Mẫu 1: Cặp EMA 34 & EMA 89 (Sonic R)</option>
+                    <option value="hl_channel">Mẫu 2: Kênh Đỉnh/Đáy 20 phiên (Donchian)</option>
+                    <option value="momentum">Mẫu 3: Chỉ báo Động lượng (Sub Pane)</option>
+                </select>
+            </div>
+            <div class="editor-controls">
+                <button class="btn-run" onclick="saveAndApplyCustomIndicator()">▶ Lưu & Thêm vào Biểu đồ</button>
+                <button class="ind-btn" onclick="toggleEditor()">✖ Đóng</button>
+            </div>
+        </div>
+        <div class="editor-body">
+            <div class="saved-ind-list" id="saved-ind-list">
+                <div style="font-size:11px; color:#787b86; margin-bottom:4px;">Chỉ báo đã tạo (Bấm để sửa):</div>
+            </div>
+            <textarea id="ind-code-editor" class="code-area" spellcheck="false"></textarea>
+        </div>
+    </div>
+
+    <!-- NGĂN KÉO GHI CHÚ -->
+    <div id="note-drawer">
+        <textarea id="private-note" placeholder="Ghi chú kế hoạch giao dịch (tự lưu vĩnh viễn)..."></textarea>
+    </div>
+</div>
+
+<div class="toast" id="toast">Thông báo</div>
+
+<script>
+    let chart = null;
+    let currentInterval = '15m';
+    let klineWs = null;
+    let isMagnet = false;
+    let vpEnabled = true;
+    const subPanes = {};
+
+    const chartOverlay = document.getElementById('chart-status-overlay');
+
+    const CODE_TEMPLATES = {
+        ema_cross: `return {
+  figures: [
+    { key: 'ema34', title: 'EMA 34: ', type: 'line', styles: () => ({ color: '#00e676', size: 1.5 }) },
+    { key: 'ema89', title: 'EMA 89: ', type: 'line', styles: () => ({ color: '#ff5252', size: 1.8 }) }
+  ],
+  calc: (dataList) => {
+    let e34 = 0, e89 = 0;
+    const k34 = 2 / (34 + 1), k89 = 2 / (89 + 1);
+    return dataList.map((d, i) => {
+      e34 = i === 0 ? d.close : d.close * k34 + e34 * (1 - k34);
+      e89 = i === 0 ? d.close : d.close * k89 + e89 * (1 - k89);
+      return { ema34: e34, ema89: e89 };
+    });
+  }
+};`,
+        hl_channel: `return {
+  figures: [
+    { key: 'upper', title: 'Đỉnh 20: ', type: 'line', styles: () => ({ color: '#2962ff', size: 1.5 }) },
+    { key: 'lower', title: 'Đáy 20: ', type: 'line', styles: () => ({ color: '#2962ff', size: 1.5 }) },
+    { key: 'mid', title: 'Trung bình: ', type: 'line', styles: () => ({ color: '#787b86', style: 'dashed' }) }
+  ],
+  calc: (dataList) => {
+    const period = 20;
+    return dataList.map((d, i) => {
+      const start = Math.max(0, i - period + 1);
+      const slice = dataList.slice(start, i + 1);
+      const upper = Math.max(...slice.map(x => x.high));
+      const lower = Math.min(...slice.map(x => x.low));
+      return { upper, lower, mid: (upper + lower) / 2 };
+    });
+  }
+};`,
+        momentum: `return {
+  figures: [
+    { key: 'mom', title: 'Động lượng: ', type: 'bar', baseValue: 0, styles: (data) => ({
+        color: (data.current.indicatorData && data.current.indicatorData.mom >= 0) ? '#089981' : '#f23645'
+      })
+    }
+  ],
+  calc: (dataList) => {
+    const len = 10;
+    return dataList.map((d, i) => {
+      if (i < len) return { mom: 0 };
+      return { mom: d.close - dataList[i - len].close };
+    });
+  }
+};`
+    };
+
+    document.getElementById('ind-code-editor').value = CODE_TEMPLATES.ema_cross;
+
+    function loadTemplate() {
+        const key = document.getElementById('ind-template-select').value;
+        document.getElementById('ind-code-editor').value = CODE_TEMPLATES[key];
+        if (key === 'momentum') {
+            document.getElementById('ind-pane-select').value = 'sub';
+            document.getElementById('ind-name-input').value = 'MOMENTUM_10';
+        } else if (key === 'hl_channel') {
+            document.getElementById('ind-pane-select').value = 'main';
+            document.getElementById('ind-name-input').value = 'DONCHIAN_20';
+        } else {
+            document.getElementById('ind-pane-select').value = 'main';
+            document.getElementById('ind-name-input').value = 'EMA_34_89';
+        }
+    }
+
+    function ensureChartLibrary(callback) {
+        if (window.klinecharts) {
+            callback();
+            return;
+        }
+        chartOverlay.style.display = 'block';
+        chartOverlay.textContent = 'Đang nạp thư viện biểu đồ...';
+        const script = document.createElement('script');
+        script.src = 'https://unpkg.com/klinecharts@9.8.12/dist/klinecharts.min.js';
+        script.onload = () => callback();
+        script.onerror = () => {
+            chartOverlay.textContent = 'Lỗi kết nối mạng. Hãy kiểm tra internet và bấm nút 🔄.';
+        };
+        document.head.appendChild(script);
+    }
+
+    function toggleNote() {
+        const drawer = document.getElementById('note-drawer');
+        drawer.style.display = (drawer.style.display === 'block') ? 'none' : 'block';
+        setTimeout(() => { if (chart) chart.resize(); }, 50);
+    }
+
+    function toggleEditor() {
+        const drawer = document.getElementById('editor-drawer');
+        drawer.style.display = (drawer.style.display === 'flex') ? 'none' : 'flex';
+        renderSavedIndicatorList();
+        setTimeout(() => { if (chart) chart.resize(); }, 50);
+    }
+
+    function showToast(msg) {
+        const toast = document.getElementById('toast');
+        toast.textContent = msg;
+        toast.style.opacity = '1';
+        setTimeout(() => { toast.style.opacity = '0'; }, 2000);
+    }
+
+    function registerVolumeProfileIndicator() {
+        klinecharts.registerIndicator({
+            name: 'CUSTOM_VPVR',
+            shortName: 'VPVR',
+            series: 'price',
+            calc: (dataList) => dataList,
+            draw: ({ ctx, visibleRange, indicator, xAxis, yAxis }) => {
+                if (!vpEnabled) return true;
+                const dataList = indicator.result;
+                const from = visibleRange.from;
+                const to = visibleRange.to;
+                if (from >= to || !dataList || dataList.length === 0) return true;
+
+                let minPrice = Infinity;
+                let maxPrice = -Infinity;
+                for (let i = from; i < to; i++) {
+                    const d = dataList[i];
+                    if (d) {
+                        if (d.low < minPrice) minPrice = d.low;
+                        if (d.high > maxPrice) maxPrice = d.high;
+                    }
+                }
+                if (minPrice === Infinity || maxPrice <= minPrice) return true;
+
+                const binsCount = 36;
+                const step = (maxPrice - minPrice) / binsCount;
+                const bins = Array.from({ length: binsCount }, () => ({ buyVol: 0, sellVol: 0, total: 0 }));
+
+                for (let i = from; i < to; i++) {
+                    const d = dataList[i];
+                    if (!d) continue;
+                    const mid = (d.high + d.low + d.close) / 3;
+                    let idx = Math.floor((mid - minPrice) / step);
+                    if (idx >= binsCount) idx = binsCount - 1;
+                    if (idx < 0) idx = 0;
+                    if (d.close >= d.open) {
+                        bins[idx].buyVol += d.volume;
+                    } else {
+                        bins[idx].sellVol += d.volume;
+                    }
+                    bins[idx].total += d.volume;
+                }
+
+                let maxVol = 0;
+                let pocIdx = 0;
+                bins.forEach((b, idx) => {
+                    if (b.total > maxVol) {
+                        maxVol = b.total;
+                        pocIdx = idx;
+                    }
+                });
+                if (maxVol === 0) return true;
+
+                const chartWidth = xAxis.getSelfBoundingRect().width;
+                const maxBarWidth = Math.min(chartWidth * 0.28, 160);
+
+                ctx.save();
+                bins.forEach((b, idx) => {
+                    const priceBottom = minPrice + idx * step;
+                    const priceTop = priceBottom + step;
+                    const yTop = yAxis.convertToPixel(priceTop);
+                    const yBottom = yAxis.convertToPixel(priceBottom);
+                    const barHeight = Math.max(yBottom - yTop - 1, 1.5);
+
+                    const buyWidth = (b.buyVol / maxVol) * maxBarWidth;
+                    const sellWidth = (b.sellVol / maxVol) * maxBarWidth;
+                    const totalWidth = buyWidth + sellWidth;
+                    const startX = chartWidth - totalWidth;
+
+                    ctx.fillStyle = 'rgba(8, 153, 129, 0.28)';
+                    ctx.fillRect(startX, yTop, buyWidth, barHeight);
+
+                    ctx.fillStyle = 'rgba(242, 54, 69, 0.28)';
+                    ctx.fillRect(startX + buyWidth, yTop, sellWidth, barHeight);
+
+                    if (idx === pocIdx) {
+                        const yMid = (yTop + yBottom) / 2;
+                        ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+                        ctx.lineWidth = 1.5;
+                        ctx.setLineDash([4, 3]);
+                        ctx.beginPath();
+                        ctx.moveTo(0, yMid);
+                        ctx.lineTo(chartWidth, yMid);
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+                    }
+                });
+                ctx.restore();
+                return true;
+            }
+        });
+    }
+
+    function initProChart() {
+        if (!chart) {
+            registerVolumeProfileIndicator();
+            chart = klinecharts.init('chart-container', {
+                timezone: 'Asia/Seoul',
+                styles: {
+                    grid: {
+                        show: true,
+                        horizontal: { color: '#1e222d' },
+                        vertical: { color: '#1e222d' }
+                    },
+                    candle: {
+                        bar: {
+                            upColor: '#089981',
+                            downColor: '#f23645',
+                            noChangeColor: '#888888',
+                            upBorderColor: '#089981',
+                            downBorderColor: '#f23645',
+                            upWickColor: '#089981',
+                            downWickColor: '#f23645'
+                        },
+                        priceMark: {
+                            last: {
+                                upColor: '#089981',
+                                downColor: '#f23645'
+                            }
+                        }
+                    },
+                    xAxis: { axisLine: { color: '#2a2e39' }, tickLine: { color: '#2a2e39' } },
+                    yAxis: { axisLine: { color: '#2a2e39' }, tickLine: { color: '#2a2e39' } },
+                    crosshair: {
+                        horizontal: { line: { color: '#787b86' } },
+                        vertical: { line: { color: '#787b86' } }
+                    }
+                }
+            });
+
+            chart.createIndicator('CUSTOM_VPVR', true, { id: 'candle_pane' });
+            chart.createIndicator('MA', true, { id: 'candle_pane' });
+            subPanes['VOL'] = chart.createIndicator('VOL', false, { height: 75 });
+
+            loadSavedCustomIndicators();
+            window.addEventListener('resize', () => chart && chart.resize());
+        }
+        chart.resize();
+        loadHistoricalCandles(currentInterval);
+    }
+
+    function toggleVolumeProfile(btn) {
+        vpEnabled = !vpEnabled;
+        btn.classList.toggle('active', vpEnabled);
+        if (chart) chart.resize();
+        showToast(vpEnabled ? 'Đã bật Volume Profile (VPVR)' : 'Đã ẩn Volume Profile');
+    }
+
+    function saveAndApplyCustomIndicator() {
+        const rawName = document.getElementById('ind-name-input').value.trim().replace(/\s+/g, '_').toUpperCase();
+        const paneType = document.getElementById('ind-pane-select').value;
+        const code = document.getElementById('ind-code-editor').value;
+
+        if (!rawName) {
+            alert('Vui lòng nhập tên chỉ báo!');
+            return;
+        }
+
+        try {
+            const factory = new Function(code);
+            const config = factory();
+            if (!config || !config.figures || !config.calc) {
+                throw new Error('Mã phải trả về object chứa figures và calc.');
+            }
+
+            try {
+                chart.removeIndicator('candle_pane', rawName);
+                if (subPanes[rawName]) {
+                    chart.removeIndicator(subPanes[rawName], rawName);
+                    delete subPanes[rawName];
+                }
+            } catch (e) {}
+
+            klinecharts.registerIndicator({
+                name: rawName,
+                shortName: rawName,
+                series: paneType === 'main' ? 'price' : 'normal',
+                figures: config.figures,
+                calc: config.calc
+            });
+
+            if (paneType === 'main') {
+                chart.createIndicator(rawName, true, { id: 'candle_pane' });
+            } else {
+                subPanes[rawName] = chart.createIndicator(rawName, false, { height: 85 });
+            }
+
+            const saved = JSON.parse(localStorage.getItem('custom_indicators_v1') || '{}');
+            saved[rawName] = { name: rawName, paneType, code };
+            localStorage.setItem('custom_indicators_v1', JSON.stringify(saved));
+
+            renderSavedIndicatorList();
+            showToast(`Đã áp dụng chỉ báo: ${rawName}`);
+        } catch (err) {
+            alert('Lỗi cú pháp trong mã chỉ báo:
+' + err.message);
+        }
+    }
+
+    function loadSavedCustomIndicators() {
+        const saved = JSON.parse(localStorage.getItem('custom_indicators_v1') || '{}');
+        Object.values(saved).forEach(item => {
+            try {
+                const factory = new Function(item.code);
+                const config = factory();
+                klinecharts.registerIndicator({
+                    name: item.name,
+                    shortName: item.name,
+                    series: item.paneType === 'main' ? 'price' : 'normal',
+                    figures: config.figures,
+                    calc: config.calc
+                });
+                if (item.paneType === 'main') {
+                    chart.createIndicator(item.name, true, { id: 'candle_pane' });
+                } else {
+                    subPanes[item.name] = chart.createIndicator(item.name, false, { height: 85 });
+                }
+            } catch (e) {}
+        });
+    }
+
+    function renderSavedIndicatorList() {
+        const listEl = document.getElementById('saved-ind-list');
+        const saved = JSON.parse(localStorage.getItem('custom_indicators_v1') || '{}');
+        listEl.innerHTML = '<div style="font-size:11px; color:#787b86; margin-bottom:4px;">Chỉ báo đã tạo (Bấm để sửa):</div>';
+        Object.values(saved).forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'saved-ind-item';
+            div.innerHTML = `
+                <span onclick="editCustomIndicator('${item.name}')" style="flex:1; overflow:hidden; text-overflow:ellipsis;">${item.name}</span>
+                <span onclick="deleteCustomIndicator('${item.name}')" style="color:#f23645; padding-left:6px; font-weight:bold;">×</span>
+            `;
+            listEl.appendChild(div);
+        });
+    }
+
+    function editCustomIndicator(name) {
+        const saved = JSON.parse(localStorage.getItem('custom_indicators_v1') || '{}');
+        if (saved[name]) {
+            document.getElementById('ind-name-input').value = saved[name].name;
+            document.getElementById('ind-pane-select').value = saved[name].paneType;
+            document.getElementById('ind-code-editor').value = saved[name].code;
+        }
+    }
+
+    function deleteCustomIndicator(name) {
+        const saved = JSON.parse(localStorage.getItem('custom_indicators_v1') || '{}');
+        delete saved[name];
+        localStorage.setItem('custom_indicators_v1', JSON.stringify(saved));
+        try {
+            chart.removeIndicator('candle_pane', name);
+            if (subPanes[name]) {
+                chart.removeIndicator(subPanes[name], name);
+                delete subPanes[name];
+            }
+        } catch (e) {}
+        renderSavedIndicatorList();
+        showToast(`Đã xóa chỉ báo ${name}`);
+    }
+
+    async function fetchBinanceKlinesWithFallback(interval) {
+        const endpoints = [
+            `https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=${interval}&limit=500`,
+            `https://api1.binance.com/api/v3/klines?symbol=BTCUSDT&interval=${interval}&limit=500`,
+            `https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=${interval}&limit=500`
+        ];
+        for (const url of endpoints) {
+            try {
+                const res = await fetch(url);
+                if (res.ok) return await res.json();
+            } catch (e) {}
+        }
+        throw new Error('Không thể kết nối máy chủ Binance');
+    }
+
+    async function loadHistoricalCandles(interval) {
+        chartOverlay.style.display = 'block';
+        chartOverlay.textContent = 'Đang tải nến BTC/USDT...';
+        try {
+            const rawData = await fetchBinanceKlinesWithFallback(interval);
+            const formattedData = rawData.map(d => ({
+                timestamp: d[0],
+                open: parseFloat(d[1]),
+                high: parseFloat(d[2]),
+                low: parseFloat(d[3]),
+                close: parseFloat(d[4]),
+                volume: parseFloat(d[5])
+            }));
+            chart.applyNewData(formattedData);
+            chart.resize();
+            chartOverlay.style.display = 'none';
+            restoreSavedDrawings();
+            connectKlineStream(interval);
+        } catch (err) {
+            chartOverlay.style.display = 'block';
+            chartOverlay.textContent = 'Lỗi tải dữ liệu nến. Hãy kiểm tra mạng và bấm nút 🔄.';
+        }
+    }
+
+    function reloadChartData() {
+        ensureChartLibrary(() => initProChart());
+    }
+
+    function connectKlineStream(interval) {
+        if (klineWs) klineWs.close();
+        klineWs = new WebSocket(`wss://stream.binance.com:9443/ws/btcusdt@kline_${interval}`);
+        klineWs.onmessage = (event) => {
+            const msg = JSON.parse(event.data);
+            const k = msg.k;
+            if (chart) {
+                chart.updateData({
+                    timestamp: k.t,
+                    open: parseFloat(k.o),
+                    high: parseFloat(k.h),
+                    low: parseFloat(k.l),
+                    close: parseFloat(k.c),
+                    volume: parseFloat(k.v)
+                });
+            }
+        };
+    }
+
+    function changeTimeframe(tf, btn) {
+        currentInterval = tf;
+        document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (chart) loadHistoricalCandles(tf);
+    }
+
+    function toggleMainInd(name, btn) {
+        if (!chart) return;
+        if (btn.classList.contains('active')) {
+            chart.removeIndicator('candle_pane', name);
+            btn.classList.remove('active');
+        } else {
+            chart.createIndicator(name, true, { id: 'candle_pane' });
+            btn.classList.add('active');
+        }
+    }
+
+    function toggleSubInd(name, btn) {
+        if (!chart) return;
+        if (btn.classList.contains('active')) {
+            chart.removeIndicator(subPanes[name], name);
+            delete subPanes[name];
+            btn.classList.remove('active');
+        } else {
+            subPanes[name] = chart.createIndicator(name, false, { height: 75 });
+            btn.classList.add('active');
+        }
+    }
+
+    function setActiveTool(btn) {
+        document.querySelectorAll('.draw-tool').forEach(b => {
+            if (b.id !== 'btn-magnet') b.classList.remove('active');
+        });
+        if (btn) btn.classList.add('active');
+    }
+
+    function selectCursor(btn) {
+        setActiveTool(btn);
+    }
+
+    function startDraw(overlayName, btn) {
+        if (!chart) return;
+        setActiveTool(btn);
+        chart.createOverlay({
+            name: overlayName,
+            mode: isMagnet ? 'strong_magnet' : 'normal',
+            onDrawEnd: () => {
+                saveAllDrawings();
+                selectCursor(document.querySelector('.draw-tool'));
+            },
+            onPressedMoveEnd: () => saveAllDrawings(),
+            onRemoved: () => saveAllDrawings()
+        });
+    }
+
+    function toggleMagnet(btn) {
+        isMagnet = !isMagnet;
+        btn.classList.toggle('active', isMagnet);
+        showToast(isMagnet ? 'Đã bật Nam châm hút nến' : 'Đã tắt Nam châm');
+    }
+
+    function saveAllDrawings() {
+        if (!chart) return;
+        try {
+            const overlays = chart.getOverlayByPaneId('candle_pane') || [];
+            const serialized = overlays.map(o => ({
+                name: o.name,
+                points: o.points
+            }));
+            localStorage.setItem('btc_saved_drawings', JSON.stringify(serialized));
+            showToast('Đã tự động lưu nét vẽ');
+        } catch (e) {}
+    }
+
+    function restoreSavedDrawings() {
+        if (!chart) return;
+        try {
+            chart.removeOverlay();
+            const saved = JSON.parse(localStorage.getItem('btc_saved_drawings') || '[]');
+            saved.forEach(item => {
+                chart.createOverlay({
+                    name: item.name,
+                    points: item.points,
+                    mode: isMagnet ? 'strong_magnet' : 'normal',
+                    onPressedMoveEnd: () => saveAllDrawings(),
+                    onRemoved: () => saveAllDrawings()
+                });
+            });
+        } catch (e) {}
+    }
+
+    function clearAllDrawings() {
+        if (!chart) return;
+        chart.removeOverlay();
+        localStorage.removeItem('btc_saved_drawings');
+        showToast('Đã xóa toàn bộ nét vẽ');
+    }
+
+    const priceEl = document.getElementById('btc-price');
+    const changeEl = document.getElementById('btc-change');
+    const highEl = document.getElementById('btc-high');
+    const lowEl = document.getElementById('btc-low');
+    const statusDot = document.getElementById('status-dot');
+    let lastPrice = 0;
+
+    function formatUSD(num) {
+        return '$' + parseFloat(num).toLocaleString('en-US', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+    }
+
+    function updateTickerUI(currentPrice, priceChangePercent, highPrice, lowPrice) {
+        priceEl.textContent = formatUSD(currentPrice);
+        if (lastPrice !== 0) {
+            if (currentPrice > lastPrice) priceEl.className = 'live-price price-up';
+            else if (currentPrice < lastPrice) priceEl.className = 'live-price price-down';
+        }
+        lastPrice = currentPrice;
+
+        const sign = priceChangePercent >= 0 ? '+' : '';
+        changeEl.textContent = `${sign}${priceChangePercent.toFixed(2)}%`;
+        changeEl.style.color = priceChangePercent >= 0 ? '#089981' : '#f23645';
+
+        highEl.textContent = formatUSD(highPrice);
+        lowEl.textContent = formatUSD(lowPrice);
+    }
+
+    function startTickerTracking() {
+        fetch('https://data-api.binance.vision/api/v3/ticker/24hr?symbol=BTCUSDT')
+            .then(r => r.json())
+            .then(d => updateTickerUI(parseFloat(d.lastPrice), parseFloat(d.priceChangePercent), parseFloat(d.highPrice), parseFloat(d.lowPrice)))
+            .catch(() => {});
+
+        const ws = new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@ticker');
+        ws.onopen = () => { statusDot.style.backgroundColor = '#089981'; };
+        ws.onmessage = (e) => {
+            const d = JSON.parse(e.data);
+            updateTickerUI(parseFloat(d.c), parseFloat(d.P), parseFloat(d.h), parseFloat(d.l));
+        };
+        ws.onclose = () => {
+            statusDot.style.backgroundColor = '#f23645';
+            setTimeout(startTickerTracking, 3000);
+        };
+    }
+
+    const noteArea = document.getElementById('private-note');
+    noteArea.value = localStorage.getItem('my_btc_note') || '';
+    noteArea.addEventListener('input', () => {
+        localStorage.setItem('my_btc_note', noteArea.value);
+    });
+
+    // Khởi chạy trực tiếp ngay khi mở trang
+    window.addEventListener('DOMContentLoaded', () => {
+        startTickerTracking();
+        setTimeout(() => {
+            ensureChartLibrary(() => initProChart());
+        }, 100);
+    });
+</script>
+
+</body>
+</html>
